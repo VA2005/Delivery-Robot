@@ -156,22 +156,26 @@ async def create_order(body: OrderIn, user=Depends(require_role("admin"))):
         comp = db.execute("SELECT id FROM compartments WHERE state='EMPTY' ORDER BY id LIMIT 1").fetchone()
         if not comp:
             fail(db, 409, "No free compartment", user["sub"], "ORDER_CREATE")
+        
         # reserve first: the WHERE clause makes sure nobody took this box in the meantime
         taken = db.execute("UPDATE compartments SET state='RESERVED' WHERE id=? AND state='EMPTY'",
                            (comp["id"],)).rowcount
         if taken != 1:
             fail(db, 409, "Compartment was just taken, please try again", user["sub"], "ORDER_CREATE")
+        
         cur = db.execute(
             "INSERT INTO orders(recipient_id,compartment,details,created_at) VALUES (?,?,?,?)",
             (body.recipient_id, comp["id"], body.details, time.time()))
         audit(db, user["sub"], "ORDER_CREATE", True, f"order {cur.lastrowid} -> box {comp['id']}")
         result = {"order_id": cur.lastrowid, "compartment": comp["id"], "status": "CREATED"}
-    await hub.broadcast({"event": "ORDER_CREATED", **result})   # tells the mission manager
+        
+    # Broadcast START_ORDER to the ROS 2 mission manager
+    await hub.broadcast({"event": "START_ORDER", **result})   
     return result
 
 
 @app.post("/api/orders/{order_id}/loaded")
-def mark_loaded(order_id: int, user=Depends(require_role("staff", "admin"))):
+async def mark_loaded(order_id: int, user=Depends(require_role("staff", "admin"))):
     """UC03 (simplified): staff confirms the food is in the box and the door is closed."""
     with get_db() as db:
         o = db.execute("SELECT * FROM orders WHERE id=? AND status='CREATED'", (order_id,)).fetchone()
@@ -180,6 +184,14 @@ def mark_loaded(order_id: int, user=Depends(require_role("staff", "admin"))):
         db.execute("UPDATE orders SET status='LOADED' WHERE id=?", (order_id,))
         db.execute("UPDATE compartments SET state='LOADED' WHERE id=?", (o["compartment"],))
         audit(db, user["sub"], "LOAD", True, f"order {order_id} box {o['compartment']}")
+    
+    # Broadcast LOAD_COMPLETE to the ROS 2 mission manager
+    await hub.broadcast({
+        "event": "LOAD_COMPLETE",
+        "order_id": order_id,
+        "compartment": o["compartment"],
+        "status": "LOADED"
+    })
     return {"order_id": order_id, "status": "LOADED"}
 
 @app.post("/api/orders/{order_id}/complete")
@@ -221,10 +233,11 @@ async def unlock(user=Depends(require_role("recipient"))):
         order = db.execute(
             "SELECT * FROM orders WHERE recipient_id=? AND status='LOADED' ORDER BY id LIMIT 1",
             (user["sub"],)).fetchone()
-        if not order or order["recipient_id"] != user["sub"]:   # User_ID == Recipient_ID
+        if not order or order["recipient_id"] != user["sub"]:
             fail(db, 404, "No order ready for you", user["sub"], "UNLOCK")
 
-        try:                                                    # anti-replay: consume the QR token
+        try:
+            # anti-replay: consume the QR token
             db.execute("INSERT INTO used_tokens(jti,used_at) VALUES (?,?)", (jti, time.time()))
         except sqlite3.IntegrityError:
             fail(db, 409, "QR code already used", user["sub"], "UNLOCK")
@@ -233,7 +246,9 @@ async def unlock(user=Depends(require_role("recipient"))):
         db.execute("UPDATE compartments SET state='UNLOCKED' WHERE id=?", (order["compartment"],))
         audit(db, user["sub"], "UNLOCK", True, f"order {order['id']} box {order['compartment']}")
         comp = order["compartment"]
-    await hub.broadcast({"cmd": "UNLOCK", "compartment": comp, "order_id": order["id"]})
+        
+    # Broadcast UNLOCK_COMMAND to the ROS 2 mission manager
+    await hub.broadcast({"event": "UNLOCK_COMMAND", "compartment": comp, "order_id": order["id"]})
     return {"compartment": comp, "message": f"Compartment {comp} is open"}
 
 
