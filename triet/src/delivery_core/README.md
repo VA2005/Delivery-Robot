@@ -63,7 +63,7 @@ ros2 run delivery_core servo_node
 ros2 topic pub --once /unlock_compartment std_msgs/msg/Int32 "{data: 1}"
 ```
 
-**Buzzer (optional):** connect an active buzzer and pass its BCM pin, for example `ros2 launch delivery_core delivery_core.launch.py buzzer_pin:=23`. It beeps twice when a compartment opens and once when it closes. The default `-1` means no buzzer.
+**Buzzers (optional):** connect one active buzzer per compartment and pass the BCM pins, for example `ros2 launch delivery_core delivery_core.launch.py buzzer_pin_1:=23 buzzer_pin_2:=24`. Only the buzzer of the compartment that moves sounds: two beeps when it opens, one when it closes. If you only have one buzzer, pass the same pin twice. The default `-1` means no buzzer.
 
 Step-by-step test guide: [TESTING.md](TESTING.md).
 
@@ -76,4 +76,4 @@ Without `pigpiod` (for example on a laptop), `servo_node` exits with an error an
 * **`mission_manager_node`**: Manages states (`IDLE` -> `TO_CANTEEN` -> `LOADING` -> `TO_DELIVERY` -> `AWAITING_PICKUP`). Listens to `/mission_event` and broadcasts `/robot_state`.
 * **`qr_display_node`**: Pops up a local OpenCV window when the robot enters `AWAITING_PICKUP`. Generates a time-restricted token that rotates every 30 seconds and publishes it to `/qr_token`.
 * **`web_bridge_node`**: Maintains an async WebSocket connection to FastAPI. Publishes the compartment number from `UNLOCK_COMMAND` (or `UNLOCK`) to `/unlock_compartment`, and new orders (`START_ORDER`) and `LOAD_COMPLETE` to `/mission_event`.
-* **`servo_node`**: Listens to `/unlock_compartment`, opens that compartment's servo, and closes it after `hold_seconds` (8 s). Beeps if `buzzer_pin` is set.
+* **`servo_node`**: Listens to `/unlock_compartment`, opens that compartment's servo, and closes it after `hold_seconds` (8 s). Beeps that compartment's buzzer if `buzzer_pin_1` / `buzzer_pin_2` is set.

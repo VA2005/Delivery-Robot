@@ -1,4 +1,4 @@
-# Testing the servos and buzzer on the Raspberry Pi
+# Testing the servos and buzzers on the Raspberry Pi
 
 Work from top to bottom. If a step fails, stop and check the troubleshooting table at the end.
 
@@ -15,7 +15,8 @@ Wire everything with the Pi powered off:
 |---|---|---|
 | Compartment 1 servo | GPIO 18 (physical pin 12) | Separate 5 V supply |
 | Compartment 2 servo | GPIO 19 (physical pin 35) | Separate 5 V supply |
-| Active buzzer, if you have one | GPIO 23 (physical pin 16) or another free pin | Depends on the buzzer |
+| Compartment 1 active buzzer, if any | GPIO 23 (physical pin 16) or another free pin | Depends on the buzzer |
+| Compartment 2 active buzzer, if any | GPIO 24 (physical pin 18) or another free pin | Depends on the buzzer |
 
 Connect the GND of the 5 V supply to a GND pin on the Pi. GPIO pins only tolerate 3.3 V, so never connect 5 V to one.
 
@@ -45,15 +46,15 @@ pigs s 18 1500   # servo 1 moves to 90 degrees
 pigs s 18 500    # servo 1 returns to 0 degrees
 pigs s 18 0      # stop sending pulses
 ```
-Repeat with `19` for servo 2. For the buzzer: `pigs w 23 1` turns it on, `pigs w 23 0` turns it off.
+Repeat with `19` for servo 2. For buzzer 1: `pigs w 23 1` turns it on, `pigs w 23 0` turns it off. Use `24` for buzzer 2.
 
 If this step fails, the problem is the wiring, the power or the servo, not the code.
 
 ## 3. Test servo_node
 
-Terminal 1 (leave out `--ros-args ...` if there is no buzzer):
+Terminal 1 (leave out `--ros-args ...` if there are no buzzers, or use the same pin twice if there is only one):
 ```bash
-ros2 run delivery_core servo_node --ros-args -p buzzer_pin:=23
+ros2 run delivery_core servo_node --ros-args -p buzzer_pin_1:=23 -p buzzer_pin_2:=24
 ```
 Wait for `Servo Node ready`.
 
@@ -64,8 +65,8 @@ ros2 topic pub --once /unlock_compartment std_msgs/msg/Int32 "{data: 1}"
 
 | Test | Expected result |
 |---|---|
-| Send `1` | Servo 1 opens to 90 degrees and the buzzer beeps twice. After 8 seconds it closes and the buzzer beeps once |
-| Send `2` | The same for servo 2, while servo 1 stays still |
+| Send `1` | Servo 1 opens to 90 degrees and buzzer 1 beeps twice. After 8 seconds it closes and buzzer 1 beeps once. Buzzer 2 stays silent |
+| Send `2` | The same for servo 2 and buzzer 2, while servo 1 and buzzer 1 do nothing |
 | Send `1`, then `1` again 4 seconds later | Closes 8 seconds after the second message |
 | Send `3` | No servo moves, the log shows `Ignored unlock` |
 | Send `1`, then press Ctrl+C while it is open | The servo closes before the node exits |
@@ -86,9 +87,9 @@ export DISPLAY=:0
 ros2 launch delivery_core delivery_core.launch.py \
   server_base_url:=http://LAPTOP_IP:8000 \
   fastapi_ws_url:=ws://LAPTOP_IP:8000/ws/robot \
-  buzzer_pin:=23
+  buzzer_pin_1:=23 buzzer_pin_2:=24
 ```
-Leave out `buzzer_pin` if there is no buzzer. If the server uses its own `ROBOT_KEY`, add a matching `robot_key:=...`.
+Leave out the `buzzer_pin` arguments if there are no buzzers. If the server uses its own `ROBOT_KEY`, add a matching `robot_key:=...`.
 
 1. Open `http://LAPTOP_IP:8000/dispatch.html`, sign in as `admin01` / `admin123` and create an order for `10423005`. The log must show `IDLE -> TO_CANTEEN`.
 2. Click **Mark loaded**. The log must show `TO_CANTEEN -> TO_DELIVERY`.
