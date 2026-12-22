@@ -30,6 +30,12 @@ def generate_launch_description():
         description='QR token rotation interval in seconds'
     )
 
+    buzzer_pin_arg = DeclareLaunchArgument(
+        'buzzer_pin',
+        default_value='-1',
+        description='GPIO (BCM) of the active buzzer, -1 = no buzzer'
+    )
+
     # 1. Central Finite State Machine (Dual-Compartment Mode)
     mission_manager_node = Node(
         package='delivery_core',
@@ -68,7 +74,8 @@ def generate_launch_description():
         package='delivery_core',
         executable='servo_node',
         name='servo_node',
-        output='screen'
+        output='screen',
+        parameters=[{'buzzer_pin': LaunchConfiguration('buzzer_pin')}]
     )
 
     return LaunchDescription([
@@ -76,6 +83,7 @@ def generate_launch_description():
         fastapi_ws_url_arg,
         robot_key_arg,
         rotation_interval_arg,
+        buzzer_pin_arg,
         mission_manager_node,
         qr_display_node,
         web_bridge_node,

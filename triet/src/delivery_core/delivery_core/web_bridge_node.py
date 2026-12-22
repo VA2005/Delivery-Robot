@@ -62,7 +62,7 @@ class WebBridgeNode(Node):
         order_id = data.get('order_id')
 
         # 1. Order created -> Pass exact compartment number (e.g., ORDER_CREATED:1)
-        if msg_type == 'ORDER_CREATED':
+        if msg_type in ['ORDER_CREATED', 'START_ORDER']:
             comp_id = compartment if compartment in [1, 2] else 1
             ros_msg = String()
             ros_msg.data = f'ORDER_CREATED:{comp_id}'
