@@ -63,6 +63,14 @@ def generate_launch_description():
         }]
     )
 
+    # 4. Compartment Servo Node (Raspberry Pi only, needs pigpiod)
+    servo_node = Node(
+        package='delivery_core',
+        executable='servo_node',
+        name='servo_node',
+        output='screen'
+    )
+
     return LaunchDescription([
         server_base_url_arg,
         fastapi_ws_url_arg,
@@ -71,4 +79,5 @@ def generate_launch_description():
         mission_manager_node,
         qr_display_node,
         web_bridge_node,
+        servo_node,
     ])

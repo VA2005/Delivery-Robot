@@ -72,7 +72,7 @@ class WebBridgeNode(Node):
             )
 
         # 2. Compartment unlocked -> Publish specific compartment ID (1 or 2)
-        elif msg_type == 'UNLOCK':
+        elif msg_type in ['UNLOCK', 'UNLOCK_COMMAND']:
             if compartment is not None:
                 comp_msg = Int32()
                 comp_msg.data = int(compartment)

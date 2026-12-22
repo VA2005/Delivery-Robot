@@ -26,6 +26,7 @@ setup(
             'mission_manager_node = delivery_core.mission_manager_node:main',
             'qr_display_node = delivery_core.qr_display_node:main',
             'web_bridge_node = delivery_core.web_bridge_node:main',
+            'servo_node = delivery_core.servo_node:main',
         ],
     },
 )
