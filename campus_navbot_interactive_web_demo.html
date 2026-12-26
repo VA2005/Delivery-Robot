@@ -1,0 +1,2130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus-NavBot — End-to-End Delivery Flow Simulation</title>
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS & BASE RESET (100% OFFLINE, ZERO EXTERNAL LIBS)
+       ===================================================================== */
+    :root {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-muted: #e2e8f0;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --text-main: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --success-border: #a7f3d0;
+
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --warning-border: #fde68a;
+
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.45;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+    }
+
+    /* =====================================================================
+       2. TOP HEADER & 5-STEP LIFECYCLE STEPPER
+       ===================================================================== */
+    .top-header {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border-light);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 14px 20px 12px;
+    }
+
+    .header-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-main);
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 5-Step Lifecycle Stepper */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 8px;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--bg-muted);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .step-item.active {
+      background: var(--primary-soft);
+      border-color: var(--primary-border);
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .step-item.active .step-num {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .step-item.done {
+      background: var(--success-soft);
+      border-color: var(--success-border);
+      color: var(--success);
+    }
+
+    .step-item.done .step-num {
+      background: var(--success);
+      color: #fff;
+    }
+
+    /* =====================================================================
+       3. MAIN 2-COLUMN WORKSPACE
+       ===================================================================== */
+    .workspace {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(360px, 500px) 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-subtle);
+    }
+
+    .card-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .card-subtitle {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .card-body {
+      padding: 16px 18px;
+    }
+
+    /* =====================================================================
+       4. BUTTONS, BADGES, INPUTS
+       ===================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-subtle);
+      border-color: #94a3b8;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
+    }
+    .btn-success:hover:not(:disabled) {
+      background: #047857;
+      border-color: #047857;
+    }
+
+    .btn-warning {
+      background: var(--warning-soft);
+      border-color: var(--warning-border);
+      color: #b45309;
+    }
+    .btn-warning:hover:not(:disabled) {
+      background: #fef3c7;
+    }
+
+    .btn-danger-soft {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+    .btn-danger-soft:hover:not(:disabled) {
+      background: #fee2e2;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.75rem;
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-slate { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+    .badge-blue { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-border); }
+    .badge-green { background: var(--success-soft); color: var(--success); border-color: var(--success-border); }
+    .badge-amber { background: var(--warning-soft); color: #b45309; border-color: var(--warning-border); }
+    .badge-red { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); border-color: var(--purple-border); }
+
+    .form-label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+
+    .form-control {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      color: var(--text-main);
+      background: #fff;
+    }
+
+    .form-control:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    /* =====================================================================
+       5. LEFT COLUMN: ACTOR PORTAL TABS
+       ===================================================================== */
+    .actor-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-light);
+      padding: 6px;
+      gap: 6px;
+    }
+
+    .actor-tab-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 10px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .actor-tab-btn:hover {
+      background: #fff;
+    }
+
+    .actor-tab-btn.active {
+      background: #fff;
+      border-color: var(--primary-border);
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tab-dot {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ef4444;
+      display: none;
+      box-shadow: 0 0 0 2px #fff;
+    }
+
+    .tab-dot.show {
+      display: block;
+      animation: pulseDot 1.4s infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.7; }
+    }
+
+    .section-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .banner {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .banner-info { background: var(--primary-soft); border-color: var(--primary-border); color: #1e40af; }
+    .banner-success { background: var(--success-soft); border-color: var(--success-border); color: #065f46; }
+    .banner-warning { background: var(--warning-soft); border-color: var(--warning-border); color: #92400e; }
+    .banner-danger { background: var(--danger-soft); border-color: var(--danger-border); color: #991b1b; }
+
+    /* Menu Items */
+    .menu-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .menu-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-light);
+      background: #fff;
+    }
+
+    .menu-row.has-qty {
+      border-color: var(--primary-border);
+      background: #f8fbff;
+    }
+
+    .qty-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qty-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qty-btn:hover {
+      background: var(--bg-subtle);
+    }
+
+    /* Recipient Toggle */
+    .toggle-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .toggle-opt {
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .toggle-opt.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* Payment Checkout Panel */
+    .payment-panel {
+      border: 2px solid var(--primary-border);
+      background: #fff;
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-top: 12px;
+    }
+
+    .pay-methods {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 10px 0;
+    }
+
+    .pay-method-btn {
+      padding: 8px 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .pay-method-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    /* =====================================================================
+       6. RIGHT COLUMN: ROUTE MAP, COMPARTMENTS, ONBOARD QR & TRANSLATION
+       ===================================================================== */
+    .route-map-wrap {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .route-svg {
+      width: 100%;
+      height: 110px;
+      display: block;
+    }
+
+    .robot-marker {
+      transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Dual Compartments + Onboard QR Grid */
+    .twin-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+    }
+
+    .comp-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .comp-card {
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 185px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .comp-card.state-RESERVED { border-color: var(--warning-border); background: #fffdf7; }
+    .comp-card.state-OPEN_STAFF { border-color: var(--purple-border); background: #faf8ff; }
+    .comp-card.state-LOADED { border-color: var(--primary-border); background: #f8fbff; }
+    .comp-card.state-UNLOCKED { border-color: var(--success); background: var(--success-soft); }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: var(--bg-muted);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      transition: width 0.25s linear;
+    }
+
+    .progress-fill.green { background: var(--success); }
+
+    /* Onboard Robot Screen */
+    .robot-screen {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: var(--radius-md);
+      padding: 14px;
+      border: 3px solid #334155;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: 245px;
+    }
+
+    .qr-box {
+      background: #fff;
+      padding: 8px;
+      border-radius: 10px;
+      margin: 8px 0;
+      display: inline-block;
+    }
+
+    /* Translation Panel */
+    .sub-tabs {
+      display: inline-flex;
+      background: var(--bg-muted);
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      gap: 3px;
+    }
+
+    .sub-tab-btn {
+      padding: 5px 12px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .sub-tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .translation-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 12px;
+    }
+
+    .code-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .timeline-list {
+      max-height: 210px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .timeline-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      font-size: 0.77rem;
+    }
+
+    /* Toast Notification */
+    .toast-wrap {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 340px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+      border-left: 4px solid var(--primary);
+    }
+    .toast.success { border-left-color: #10b981; }
+    .toast.error { border-left-color: #ef4444; }
+    .toast.warning { border-left-color: #f59e0b; }
+
+    .hidden { display: none !important; }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1100px) {
+      .workspace { grid-template-columns: 1fr; }
+      .twin-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 760px) {
+      .stepper { grid-template-columns: 1fr 1fr; }
+      .comp-grid { grid-template-columns: 1fr; }
+      .translation-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== TOP HEADER & 5-STEP LIFECYCLE ==================== -->
+  <header class="top-header">
+    <div class="header-inner">
+      <div class="header-top-row">
+        <div class="brand">
+          <div class="brand-icon">🤖</div>
+          <div>
+            <h1>Campus-NavBot — End-to-End Delivery Flow Simulation</h1>
+            <p>Offline Interactive Walkthrough: Order &rarr; Payment &rarr; Canteen Loading &rarr; Verified QR Pickup</p>
+          </div>
+        </div>
+        <div class="preset-bar">
+          <button class="btn btn-sm btn-primary" onclick="runPresetTwoPeople()">Demo: 2 Orders for 2 People</button>
+          <button class="btn btn-sm" onclick="runPresetGift()">Demo: 1 Person Gift to Friend</button>
+          <button class="btn btn-sm btn-danger-soft" onclick="resetDemo()">Reset Demo</button>
+        </div>
+      </div>
+
+      <!-- 5-Step Lifecycle Stepper -->
+      <div class="stepper" id="lifecycle-stepper">
+        <div class="step-item active" id="step-1"><span class="step-num">1</span><span>Order Placed</span></div>
+        <div class="step-item" id="step-2"><span class="step-num">2</span><span>Payment Verified</span></div>
+        <div class="step-item" id="step-3"><span class="step-num">3</span><span>Canteen Loading</span></div>
+        <div class="step-item" id="step-4"><span class="step-num">4</span><span>Robot En Route</span></div>
+        <div class="step-item" id="step-5"><span class="step-num">5</span><span>Recipient QR Pickup</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Container -->
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <!-- ==================== MAIN 2-COLUMN WORKSPACE ==================== -->
+  <main class="workspace">
+
+    <!-- ==================== LEFT COLUMN: INTERACTIVE ACTOR PORTALS ==================== -->
+    <section class="col-stack">
+      <div class="card">
+        <!-- 3 Actor Tabs with Notification Dots -->
+        <div class="actor-tabs">
+          <button class="actor-tab-btn active" id="tab-btn-customer" onclick="switchActorTab('customer')">
+            <span>🛒 Customer App</span>
+            <span style="font-size:0.68rem;font-weight:500;opacity:0.8">Order &amp; Pay</span>
+            <span class="tab-dot" id="dot-customer"></span>
+          </button>
+          <button class="actor-tab-btn" id="tab-btn-staff" onclick="switchActorTab('staff')">
+            <span>🍱 Canteen Staff</span>
+            <span style="font-size:0.68rem;font-weight:500;opacity:0.8">Load Goods</span>
+            <span class="tab-dot" id="dot-staff"></span>
+          </button>
+          <button class="actor-tab-btn" id="tab-btn-recipient" onclick="switchActorTab('recipient')">
+            <span>📱 Recipient Pickup</span>
+            <span style="font-size:0.68rem;font-weight:500;opacity:0.8">Scan QR</span>
+            <span class="tab-dot" id="dot-recipient"></span>
+          </button>
+        </div>
+
+        <div class="card-body">
+
+          <!-- ==================== TAB 1: CUSTOMER APP ==================== -->
+          <div id="panel-customer">
+            <div id="customer-robot-banner" class="banner banner-success">
+              <span>Robot ready for orders (2/2 compartments free)</span>
+              <span class="badge badge-green mono">IDLE</span>
+            </div>
+
+            <!-- Buyer Account Selector -->
+            <div class="section-box">
+              <label class="form-label">Logged-in Buyer Account</label>
+              <select id="buyer-select" class="form-control" onchange="onBuyerChange()">
+                <option value="10423005">10423005 — Minh Triet</option>
+                <option value="10423012">10423012 — Linh Nguyen</option>
+                <option value="10423099">10423099 — Hoang Nam</option>
+              </select>
+            </div>
+
+            <!-- Campus Canteen Menu -->
+            <div class="section-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <span class="form-label" style="margin:0">Campus Canteen Menu</span>
+                <span id="cart-badge" class="badge badge-blue mono">0 items</span>
+              </div>
+              <div id="menu-list" class="menu-grid"></div>
+            </div>
+
+            <!-- Delivery Location -->
+            <div class="section-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <label class="form-label" style="margin:0">Delivery Location</label>
+                <label style="font-size:0.74rem;color:var(--text-secondary);cursor:pointer;display:flex;align-items:center;gap:4px;">
+                  <input type="checkbox" id="custom-xy-check" onchange="toggleCustomCoords()" /> Custom X/Y
+                </label>
+              </div>
+              <select id="location-select" class="form-control">
+                <option value="library">Library Gate [x: 12.4, y: 8.2]</option>
+                <option value="block_a">Block A Lab [x: 24.0, y: 5.5]</option>
+                <option value="dorm_b">Dormitory B [x: 31.5, y: 18.0]</option>
+                <option value="hall_c">Lecture Hall C [x: 15.2, y: 22.1]</option>
+              </select>
+              <div id="custom-xy-box" class="hidden" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+                <div>
+                  <label class="form-label">X (meters)</label>
+                  <input type="number" step="0.1" id="custom-x" class="form-control mono" value="18.0" />
+                </div>
+                <div>
+                  <label class="form-label">Y (meters)</label>
+                  <input type="number" step="0.1" id="custom-y" class="form-control mono" value="10.5" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Recipient Selection -->
+            <div class="section-box">
+              <label class="form-label">Who will pick up this order? (Verified Recipient)</label>
+              <div class="toggle-group">
+                <button type="button" id="recip-self-btn" class="toggle-opt active" onclick="setRecipientMode('self')">Myself (Buyer)</button>
+                <button type="button" id="recip-other-btn" class="toggle-opt" onclick="setRecipientMode('other')">Another Student (Proxy/Gift)</button>
+              </div>
+              <div id="other-recipient-box" class="hidden">
+                <select id="recipient-preset" class="form-control" style="margin-bottom:6px;" onchange="syncRecipientInput()">
+                  <option value="10423012">10423012 — Linh Nguyen</option>
+                  <option value="10423099">10423099 — Hoang Nam</option>
+                  <option value="10423005">10423005 — Minh Triet</option>
+                </select>
+                <input type="text" id="recipient-manual-id" class="form-control mono" placeholder="Or enter Student ID manually..." value="10423012" />
+              </div>
+            </div>
+
+            <!-- Proceed to Payment Button -->
+            <button id="btn-open-checkout" class="btn btn-primary btn-full" style="padding:11px;" onclick="openCheckoutPanel()">
+              <span>Proceed to Payment</span>
+              <span id="cart-subtotal-btn" class="mono" style="background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:6px;">0đ</span>
+            </button>
+
+            <!-- Inline Checkout & Payment Verification Panel -->
+            <div id="checkout-panel" class="payment-panel hidden">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <strong style="font-size:0.88rem;color:var(--primary);">💳 Payment Verification</strong>
+                <button class="btn btn-sm" onclick="closeCheckoutPanel()">Cancel</button>
+              </div>
+              <div id="checkout-summary" style="font-size:0.78rem;color:var(--text-secondary);background:var(--bg-subtle);padding:8px 10px;border-radius:8px;margin-bottom:8px;"></div>
+
+              <label class="form-label">Select Payment Method</label>
+              <div class="pay-methods">
+                <button type="button" class="pay-method-btn active" id="pm-VietQR" onclick="selectPayMethod('VietQR')">VietQR Bank</button>
+                <button type="button" class="pay-method-btn" id="pm-MoMo" onclick="selectPayMethod('MoMo')">MoMo Wallet</button>
+                <button type="button" class="pay-method-btn" id="pm-CampusWallet" onclick="selectPayMethod('CampusWallet')">Campus Wallet</button>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:12px;background:var(--bg-subtle);border:1px solid var(--border-light);border-radius:10px;padding:10px;margin-bottom:10px;">
+                <canvas id="pay-qr-canvas" width="76" height="76" style="background:#fff;border-radius:6px;border:1px solid var(--border-light);flex-shrink:0;"></canvas>
+                <div style="font-size:0.75rem;">
+                  <div style="font-weight:700;color:var(--text-main);" id="pay-method-title">VietQR Bank Transfer</div>
+                  <div style="color:var(--text-muted);margin:2px 0;">Robot only dispatches after payment is confirmed.</div>
+                  <div class="mono" style="font-weight:800;color:var(--primary);font-size:0.86rem;" id="pay-total-text">0đ</div>
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <button class="btn btn-success" onclick="confirmPayment()">✓ Confirm Payment (Paid)</button>
+                <button class="btn btn-danger-soft" onclick="simulateFailedPayment()">✕ Simulate Failed Payment</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==================== TAB 2: CANTEEN STAFF ==================== -->
+          <div id="panel-staff" class="hidden">
+            <div id="staff-status-banner" class="banner banner-info">
+              <span>Waiting for paid orders to arrive at Canteen.</span>
+            </div>
+
+            <div id="staff-arrive-wrap" class="hidden" style="margin-bottom:12px;">
+              <button class="btn btn-primary btn-full" style="padding:10px;" onclick="arriveAtCanteen()">
+                🤖 Robot Arrived at Canteen &rarr; Start Loading
+              </button>
+            </div>
+
+            <div id="staff-orders-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </div>
+
+          <!-- ==================== TAB 3: RECIPIENT PICKUP ==================== -->
+          <div id="panel-recipient" class="hidden">
+            <div id="recipient-status-banner" class="banner banner-info">
+              <span>Robot has not arrived at the delivery point yet.</span>
+            </div>
+
+            <!-- Active Phone User Switcher -->
+            <div class="section-box">
+              <label class="form-label">Active Phone User (Who is scanning the robot?)</label>
+              <select id="phone-user-select" class="form-control">
+                <option value="10423005">10423005 — Minh Triet</option>
+                <option value="10423012">10423012 — Linh Nguyen</option>
+                <option value="10423099">10423099 — Hoang Nam</option>
+                <option value="99999999">99999999 — Unauthorized Stranger</option>
+              </select>
+            </div>
+
+            <div class="section-box" style="text-align:center;">
+              <div style="font-size:2rem;margin-bottom:4px;">📷</div>
+              <p style="font-size:0.8rem;font-weight:700;margin-bottom:4px;">Robot QR Authentication</p>
+              <p id="pickup-hint" style="font-size:0.74rem;color:var(--text-muted);margin-bottom:12px;">
+                When the robot arrives, scan its onboard dynamic QR code to verify your Student ID and unlock your compartment.
+              </p>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <button id="btn-scan-qr" class="btn btn-success btn-full" style="padding:10px;" onclick="scanActiveQR()">
+                  Scan Robot's Active QR &amp; Authenticate
+                </button>
+                <button id="btn-replay-qr" class="btn btn-warning btn-full" onclick="testReplayAttack()">
+                  🛡️ Test Replay Attack (Reuse Previous QR)
+                </button>
+              </div>
+            </div>
+
+            <div id="pickup-result-box" class="hidden"></div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== RIGHT COLUMN: ROBOT DIGITAL TWIN & TRANSLATION ==================== -->
+    <section class="col-stack">
+
+      <!-- 1. ROBOT STATUS & CAMPUS ROUTE TRACKER -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Robot Digital Twin &amp; Campus Route Tracker</div>
+            <div class="card-subtitle">Live finite state machine &amp; physical location on campus</div>
+          </div>
+          <span id="robot-state-badge" class="badge badge-slate mono" style="font-size:0.78rem;padding:5px 10px;">STATE: IDLE</span>
+        </div>
+        <div class="card-body">
+          <div class="route-map-wrap">
+            <svg class="route-svg" viewBox="0 0 600 100" preserveAspectRatio="xMidYMid meet">
+              <!-- Track Line -->
+              <line x1="70" y1="50" x2="530" y2="50" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round" />
+              <line id="route-progress-line" x1="70" y1="50" x2="70" y2="50" stroke="#2563eb" stroke-width="6" stroke-linecap="round" />
+
+              <!-- Node 1: Dock -->
+              <circle cx="70" cy="50" r="14" fill="#ffffff" stroke="#64748b" stroke-width="3" id="node-dock" />
+              <text x="70" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">Dock (IDLE)</text>
+
+              <!-- Node 2: Canteen -->
+              <circle cx="300" cy="50" r="14" fill="#ffffff" stroke="#64748b" stroke-width="3" id="node-canteen" />
+              <text x="300" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">Canteen (LOADING)</text>
+
+              <!-- Node 3: Delivery Zone -->
+              <circle cx="530" cy="50" r="14" fill="#ffffff" stroke="#64748b" stroke-width="3" id="node-delivery" />
+              <text x="530" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="#334155" id="map-dest-label">Delivery Zone</text>
+
+              <!-- Animated Robot Marker -->
+              <g id="robot-marker" class="robot-marker" transform="translate(70, 50)">
+                <circle cx="0" cy="0" r="17" fill="#2563eb" stroke="#ffffff" stroke-width="3" />
+                <text x="0" y="5" text-anchor="middle" font-size="15">🤖</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="sim-controls">
+            <span style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Simulation Controls:</span>
+            <button id="sim-btn-canteen" class="btn btn-sm btn-primary" onclick="arriveAtCanteen()" disabled>Simulate Arrive at Canteen</button>
+            <button id="sim-btn-delivery" class="btn btn-sm btn-success" onclick="arriveAtDelivery()" disabled>Simulate Arrive at Delivery Point</button>
+            <button id="sim-btn-dock" class="btn btn-sm" onclick="finishAndReturnToDock()" disabled>Finish &amp; Return to Dock</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. DUAL COMPARTMENT MONITOR + ROBOT ONBOARD SCREEN -->
+      <div class="twin-grid">
+        <!-- Dual Compartments -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Dual Compartment Monitor</div>
+              <div class="card-subtitle">Independent solenoid locks &amp; verified recipients</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="comp-grid">
+              <div id="comp-card-1" class="comp-card"></div>
+              <div id="comp-card-2" class="comp-card"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Robot Onboard Screen (Dynamic QR) -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Robot Onboard Screen</div>
+              <div class="card-subtitle">Single-use QR (50s expiry)</div>
+            </div>
+            <span id="qr-rotated-badge" class="badge badge-purple hidden">New QR Ready</span>
+          </div>
+          <div class="card-body">
+            <div class="robot-screen" id="robot-screen">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. SYSTEM-TO-ROBOT INPUT TRANSLATION PANEL -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">System-to-Robot Input Translation</div>
+            <div class="card-subtitle">How human business orders are converted into structured robot commands</div>
+          </div>
+          <div class="sub-tabs">
+            <button class="sub-tab-btn active" id="subtab-btn-translation" onclick="switchSubTab('translation')">Translated Robot Input</button>
+            <button class="sub-tab-btn" id="subtab-btn-timeline" onclick="switchSubTab('timeline')">Activity Timeline</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <!-- Sub-tab 1: Translated Robot Input -->
+          <div id="subpanel-translation" class="translation-grid">
+            <div class="section-box" style="margin:0;">
+              <div style="font-size:0.74rem;font-weight:800;color:var(--text-secondary);text-transform:uppercase;margin-bottom:8px;">Human Business Input</div>
+              <div id="human-input-view" style="font-size:0.79rem;color:var(--text-main);display:flex;flex-direction:column;gap:6px;">
+                <p style="color:var(--text-muted);font-style:italic;">Place and pay for an order to see how human inputs translate into robot commands.</p>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:0.74rem;font-weight:800;color:var(--text-secondary);text-transform:uppercase;margin-bottom:6px;">Robot Command Payload (JSON)</div>
+              <div id="robot-json-view" class="code-box">{
+  "status": "IDLE",
+  "waiting_for": "PAID_ORDER"
+}</div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 2: Activity Timeline -->
+          <div id="subpanel-timeline" class="hidden">
+            <div id="timeline-list" class="timeline-list"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. STATIC DATA
+    // =========================================================================
+    const STUDENTS = {
+      '10423005': { id: '10423005', name: 'Minh Triet' },
+      '10423012': { id: '10423012', name: 'Linh Nguyen' },
+      '10423099': { id: '10423099', name: 'Hoang Nam' },
+      '99999999': { id: '99999999', name: 'Unauthorized Stranger' }
+    };
+
+    const MENU = [
+      { id: 'comtam', name: 'Com Tam Suon', price: 35000, emoji: '🍛' },
+      { id: 'banhmi', name: 'Banh Mi Thit', price: 20000, emoji: '🥖' },
+      { id: 'mitron', name: 'Mi Tron Indomie', price: 30000, emoji: '🍜' },
+      { id: 'tradao', name: 'Tra Dao Cam Sa', price: 25000, emoji: '🍑' },
+      { id: 'caphe', name: 'Ca Phe Sua Da', price: 18000, emoji: '☕' }
+    ];
+
+    const LOCATIONS = {
+      library: { name: 'Library Gate', x: 12.4, y: 8.2 },
+      block_a: { name: 'Block A Lab', x: 24.0, y: 5.5 },
+      dorm_b: { name: 'Dormitory B', x: 31.5, y: 18.0 },
+      hall_c: { name: 'Lecture Hall C', x: 15.2, y: 22.1 }
+    };
+
+    const PAY_METHOD_LABELS = {
+      VietQR: 'VietQR Bank Transfer',
+      MoMo: 'MoMo E-Wallet',
+      CampusWallet: 'Student Campus Wallet'
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let robotState = 'IDLE'; // IDLE | TO_CANTEEN | LOADING | TO_DELIVERY | AWAITING_PICKUP
+    let activeActorTab = 'customer';
+    let activeSubTab = 'translation';
+    let recipientMode = 'self';
+    let selectedPayMethod = 'VietQR';
+    let cart = {};
+    let nextOrderId = 101;
+    let pendingOrderDraft = null;
+
+    let compartments = {
+      1: makeEmptyBox(1),
+      2: makeEmptyBox(2)
+    };
+
+    // QR & Anti-Replay State
+    let activeQR = null; // { jti, url }
+    let lastConsumedQR = null;
+    let usedJtis = new Set();
+    let qrSecondsLeft = 50;
+    let qrInterval = null;
+    let qrAutoRotateBadge = false;
+
+    // 8-second auto-close timers for unlocked compartments
+    let boxCloseTimers = { 1: null, 2: null };
+    let boxCloseRemaining = { 1: 0, 2: 0 };
+
+    // Timeline logs
+    let timeline = [];
+
+    function makeEmptyBox(id) {
+      return {
+        id,
+        status: 'EMPTY', // EMPTY | RESERVED | OPEN_STAFF | LOADED | UNLOCKED
+        orderId: null,
+        items: [],
+        totalVnd: 0,
+        paymentMethod: null,
+        paymentVerified: false,
+        buyerId: null,
+        buyerName: null,
+        recipientId: null,
+        recipientName: null,
+        location: null
+      };
+    }
+
+    function getStudentName(id) {
+      return STUDENTS[id] ? STUDENTS[id].name : `Student ${id}`;
+    }
+
+    // =========================================================================
+    // 3. TOAST & TIMELINE HELPERS
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toast-wrap');
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function logEvent(actor, text, badgeClass = 'badge-slate') {
+      const time = new Date().toTimeString().split(' ')[0];
+      timeline.unshift({ time, actor, text, badgeClass });
+      renderTimeline();
+    }
+
+    function renderTimeline() {
+      const el = document.getElementById('timeline-list');
+      if (timeline.length === 0) {
+        el.innerHTML = `<p style="font-size:0.78rem;color:var(--text-muted);font-style:italic;">No events yet.</p>`;
+        return;
+      }
+      el.innerHTML = timeline.map(item => `
+        <div class="timeline-item">
+          <span class="mono" style="color:var(--text-muted);font-size:0.72rem;flex-shrink:0;">${item.time}</span>
+          <span class="badge ${item.badgeClass}" style="flex-shrink:0;">${item.actor}</span>
+          <span style="color:var(--text-main);">${item.text}</span>
+        </div>
+      `).join('');
+    }
+
+    function updateTranslationPanel(humanRows, robotPayload) {
+      const humanEl = document.getElementById('human-input-view');
+      humanEl.innerHTML = humanRows.map(r => `
+        <div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--border-light);padding-bottom:4px;">
+          <span style="color:var(--text-muted);font-weight:600;">${r.label}:</span>
+          <span style="font-weight:700;text-align:right;">${r.value}</span>
+        </div>
+      `).join('');
+      document.getElementById('robot-json-view').textContent = JSON.stringify(robotPayload, null, 2);
+    }
+
+    // =========================================================================
+    // 4. DETERMINISTIC OFFLINE QR CANVAS RENDERER
+    // =========================================================================
+    function drawQR(canvasId, text) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const n = 21;
+      const cell = canvas.width / n;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#0f172a';
+
+      function finder(ox, oy) {
+        for (let y = 0; y < 7; y++) {
+          for (let x = 0; x < 7; x++) {
+            const border = x === 0 || x === 6 || y === 0 || y === 6;
+            const center = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+            if (border || center) {
+              ctx.fillRect((ox + x) * cell, (oy + y) * cell, Math.ceil(cell), Math.ceil(cell));
+            }
+          }
+        }
+      }
+      finder(0, 0);
+      finder(n - 7, 0);
+      finder(0, n - 7);
+
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          if ((x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8)) continue;
+          hash ^= (x * 37 + y * 19);
+          hash = Math.imul(hash, 16777619);
+          if ((hash >>> 0) % 2 === 0) {
+            ctx.fillRect(x * cell, y * cell, Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. TAB SWITCHING
+    // =========================================================================
+    function switchActorTab(tab) {
+      activeActorTab = tab;
+      ['customer', 'staff', 'recipient'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`tab-btn-${t}`).classList.toggle('active', t === tab);
+      });
+    }
+
+    function switchSubTab(tab) {
+      activeSubTab = tab;
+      document.getElementById('subpanel-translation').classList.toggle('hidden', tab !== 'translation');
+      document.getElementById('subpanel-timeline').classList.toggle('hidden', tab !== 'timeline');
+      document.getElementById('subtab-btn-translation').classList.toggle('active', tab === 'translation');
+      document.getElementById('subtab-btn-timeline').classList.toggle('active', tab === 'timeline');
+    }
+
+    // =========================================================================
+    // 6. TAB 1: CUSTOMER APP (ORDER, RECIPIENT & PAYMENT)
+    // =========================================================================
+    function renderMenu() {
+      const container = document.getElementById('menu-list');
+      container.innerHTML = MENU.map(m => {
+        const q = cart[m.id] || 0;
+        return `
+          <div class="menu-row ${q > 0 ? 'has-qty' : ''}">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:1.15rem;">${m.emoji}</span>
+              <div>
+                <div style="font-size:0.8rem;font-weight:700;">${m.name}</div>
+                <div class="mono" style="font-size:0.73rem;color:var(--primary);font-weight:600;">${m.price.toLocaleString()}đ</div>
+              </div>
+            </div>
+            <div class="qty-controls">
+              <button class="qty-btn" onclick="changeQty('${m.id}', -1)">−</button>
+              <span class="mono" style="min-width:18px;text-align:center;font-size:0.8rem;font-weight:700;">${q}</span>
+              <button class="qty-btn" onclick="changeQty('${m.id}', 1)">+</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      let count = 0, total = 0;
+      MENU.forEach(m => {
+        const q = cart[m.id] || 0;
+        count += q;
+        total += q * m.price;
+      });
+      document.getElementById('cart-badge').textContent = `${count} item${count === 1 ? '' : 's'}`;
+      document.getElementById('cart-subtotal-btn').textContent = `${total.toLocaleString()}đ`;
+    }
+
+    function changeQty(id, delta) {
+      cart[id] = Math.max(0, (cart[id] || 0) + delta);
+      renderMenu();
+    }
+
+    function onBuyerChange() {
+      closeCheckoutPanel();
+    }
+
+    function toggleCustomCoords() {
+      const checked = document.getElementById('custom-xy-check').checked;
+      document.getElementById('custom-xy-box').classList.toggle('hidden', !checked);
+      document.getElementById('location-select').disabled = checked;
+    }
+
+    function setRecipientMode(mode) {
+      recipientMode = mode;
+      document.getElementById('recip-self-btn').classList.toggle('active', mode === 'self');
+      document.getElementById('recip-other-btn').classList.toggle('active', mode === 'other');
+      document.getElementById('other-recipient-box').classList.toggle('hidden', mode !== 'other');
+    }
+
+    function syncRecipientInput() {
+      document.getElementById('recipient-manual-id').value = document.getElementById('recipient-preset').value;
+    }
+
+    function getSelectedLocation() {
+      if (document.getElementById('custom-xy-check').checked) {
+        const x = parseFloat(document.getElementById('custom-x').value) || 0;
+        const y = parseFloat(document.getElementById('custom-y').value) || 0;
+        return { name: `Custom Point (${x.toFixed(1)}, ${y.toFixed(1)})`, x, y };
+      }
+      return LOCATIONS[document.getElementById('location-select').value];
+    }
+
+    function canAcceptNewOrder() {
+      if (!['IDLE', 'TO_CANTEEN'].includes(robotState)) {
+        return { ok: false, reason: `Robot is already in ${robotState}. It cannot turn back mid-delivery.` };
+      }
+      const freeBox = [1, 2].find(id => compartments[id].status === 'EMPTY');
+      if (!freeBox) {
+        return { ok: false, reason: 'Both compartments (Box 1 & Box 2) are full.' };
+      }
+      return { ok: true, freeBox };
+    }
+
+    function openCheckoutPanel() {
+      const items = MENU.filter(m => (cart[m.id] || 0) > 0).map(m => ({
+        name: m.name,
+        qty: cart[m.id],
+        subtotal: cart[m.id] * m.price
+      }));
+      if (items.length === 0) {
+        showToast('Please select at least 1 item from the menu.', 'warning');
+        return;
+      }
+
+      const check = canAcceptNewOrder();
+      if (!check.ok) {
+        showToast(check.reason, 'error');
+        return;
+      }
+
+      const buyerId = document.getElementById('buyer-select').value;
+      const recipientId = recipientMode === 'self'
+        ? buyerId
+        : (document.getElementById('recipient-manual-id').value.trim() || buyerId);
+      const location = getSelectedLocation();
+      const totalVnd = items.reduce((s, i) => s + i.subtotal, 0);
+
+      pendingOrderDraft = {
+        items,
+        totalVnd,
+        buyerId,
+        buyerName: getStudentName(buyerId),
+        recipientId,
+        recipientName: getStudentName(recipientId),
+        location
+      };
+
+      const isGift = buyerId !== recipientId;
+      document.getElementById('checkout-summary').innerHTML = `
+        <div><strong>Items:</strong> ${items.map(i => `${i.qty}x ${i.name}`).join(', ')}</div>
+        <div><strong>Buyer:</strong> ${pendingOrderDraft.buyerName} (${buyerId})</div>
+        <div><strong>Verified Recipient:</strong> ${pendingOrderDraft.recipientName} (${recipientId}) ${isGift ? '<span class="badge badge-purple">Gift / Proxy</span>' : ''}</div>
+        <div><strong>Destination:</strong> ${location.name} [x: ${location.x}, y: ${location.y}]</div>
+      `;
+      document.getElementById('pay-total-text').textContent = `${totalVnd.toLocaleString()}đ`;
+      document.getElementById('checkout-panel').classList.remove('hidden');
+      selectPayMethod(selectedPayMethod);
+    }
+
+    function closeCheckoutPanel() {
+      pendingOrderDraft = null;
+      document.getElementById('checkout-panel').classList.add('hidden');
+    }
+
+    function selectPayMethod(method) {
+      selectedPayMethod = method;
+      ['VietQR', 'MoMo', 'CampusWallet'].forEach(m => {
+        document.getElementById(`pm-${m}`).classList.toggle('active', m === method);
+      });
+      document.getElementById('pay-method-title').textContent = PAY_METHOD_LABELS[method];
+      const total = pendingOrderDraft ? pendingOrderDraft.totalVnd : 0;
+      drawQR('pay-qr-canvas', `PAY:${method}:${total}:${Date.now()}`);
+    }
+
+    function simulateFailedPayment() {
+      if (!pendingOrderDraft) return;
+      showToast('Payment Failed! Unpaid order rejected — robot NOT dispatched.', 'error');
+      logEvent('Payment', `Payment FAILED via ${selectedPayMethod} for ${pendingOrderDraft.buyerName}. Order rejected (robot remains ${robotState}).`, 'badge-red');
+      updateTranslationPanel(
+        [
+          { label: 'Buyer', value: `${pendingOrderDraft.buyerName} (${pendingOrderDraft.buyerId})` },
+          { label: 'Payment Status', value: 'FAILED / UNPAID' },
+          { label: 'System Action', value: 'Order Blocked — No Robot Dispatch' }
+        ],
+        {
+          event: 'PAYMENT_FAILED',
+          payment_verified: false,
+          robot_dispatched: false,
+          reason: 'Unpaid orders cannot reserve a compartment'
+        }
+      );
+      closeCheckoutPanel();
+    }
+
+    function confirmPayment() {
+      if (!pendingOrderDraft) return;
+      const check = canAcceptNewOrder();
+      if (!check.ok) {
+        showToast(check.reason, 'error');
+        closeCheckoutPanel();
+        return;
+      }
+
+      const boxId = check.freeBox;
+      const orderId = nextOrderId++;
+      const d = pendingOrderDraft;
+
+      compartments[boxId] = {
+        id: boxId,
+        status: 'RESERVED',
+        orderId,
+        items: d.items.map(i => `${i.qty}x ${i.name}`),
+        totalVnd: d.totalVnd,
+        paymentMethod: selectedPayMethod,
+        paymentVerified: true,
+        buyerId: d.buyerId,
+        buyerName: d.buyerName,
+        recipientId: d.recipientId,
+        recipientName: d.recipientName,
+        location: d.location
+      };
+
+      logEvent('Payment', `Order #${orderId} PAID (${d.totalVnd.toLocaleString()}đ via ${selectedPayMethod}).`, 'badge-green');
+      logEvent('System', `Assigned Order #${orderId} to Box ${boxId}. Verified Recipient: ${d.recipientName} (${d.recipientId}).`, 'badge-blue');
+
+      updateTranslationPanel(
+        [
+          { label: 'Order & Items', value: `#${orderId} — ${compartments[boxId].items.join(', ')}` },
+          { label: 'Payment', value: `PAID (${d.totalVnd.toLocaleString()}đ via ${selectedPayMethod})` },
+          { label: 'Buyer -> Recipient', value: `${d.buyerName} -> ${d.recipientName} (${d.recipientId})` },
+          { label: 'Campus Location', value: d.location.name }
+        ],
+        {
+          event: 'ORDER_CREATED',
+          order_id: orderId,
+          compartment: boxId,
+          payment_verified: true,
+          recipient_id: d.recipientId,
+          nav2_target_pose: {
+            frame_id: 'map',
+            x: d.location.x,
+            y: d.location.y
+          }
+        }
+      );
+
+      if (robotState === 'IDLE') {
+        robotState = 'TO_CANTEEN';
+        logEvent('Robot', 'State transition: IDLE -> TO_CANTEEN (Heading to Canteen for pickup).', 'badge-blue');
+      } else {
+        logEvent('Robot', `Caught 2nd paid order while in TO_CANTEEN! Box ${boxId} reserved.`, 'badge-purple');
+      }
+
+      cart = {};
+      closeCheckoutPanel();
+      renderMenu();
+      renderAll();
+      showToast(`Payment Verified! Order #${orderId} assigned to Box ${boxId}.`, 'success');
+    }
+
+    // =========================================================================
+    // 7. TAB 2: CANTEEN STAFF (LOADING GOODS INTO ROBOT)
+    // =========================================================================
+    function arriveAtCanteen() {
+      if (robotState !== 'TO_CANTEEN') return;
+      robotState = 'LOADING';
+      logEvent('Robot', 'Arrived at Canteen counter -> State: LOADING.', 'badge-amber');
+      renderAll();
+      showToast('Robot docked at Canteen. Staff can now open boxes and load food.', 'info');
+    }
+
+    function staffOpenBox(boxId) {
+      if (robotState !== 'LOADING' || compartments[boxId].status !== 'RESERVED') return;
+      compartments[boxId].status = 'OPEN_STAFF';
+      logEvent('Canteen', `Staff opened Box ${boxId} lid for Order #${compartments[boxId].orderId}.`, 'badge-purple');
+      renderAll();
+    }
+
+    function staffLoadAndLock(boxId) {
+      const box = compartments[boxId];
+      if (robotState !== 'LOADING' || !['RESERVED', 'OPEN_STAFF'].includes(box.status)) return;
+      box.status = 'LOADED';
+      logEvent('Canteen', `Staff placed food in Box ${boxId} & locked lid (Order #${box.orderId}).`, 'badge-green');
+
+      // Check if all reserved/open boxes are now loaded
+      const stillPending = [1, 2].some(id => ['RESERVED', 'OPEN_STAFF'].includes(compartments[id].status));
+      const loadedBoxes = [1, 2].filter(id => compartments[id].status === 'LOADED');
+
+      if (!stillPending && loadedBoxes.length > 0) {
+        const dest = compartments[loadedBoxes[0]].location;
+        robotState = 'TO_DELIVERY';
+        logEvent('Robot', `All compartments loaded & locked -> State: TO_DELIVERY (${dest.name}).`, 'badge-blue');
+        updateTranslationPanel(
+          [
+            { label: 'Canteen Handoff', value: `Box ${loadedBoxes.join(' & ')} Loaded & Locked` },
+            { label: 'Next Destination', value: `${dest.name} (x: ${dest.x}, y: ${dest.y})` },
+            { label: 'Authorized Recipients', value: loadedBoxes.map(id => `${compartments[id].recipientName} (${compartments[id].recipientId})`).join(', ') }
+          ],
+          {
+            cmd: 'NAVIGATE_TO_DELIVERY',
+            loaded_compartments: loadedBoxes,
+            nav2_target_pose: {
+              frame_id: 'map',
+              x: dest.x,
+              y: dest.y
+            }
+          }
+        );
+        showToast(`All boxes loaded! Robot is now en route to ${dest.name}.`, 'success');
+      }
+      renderAll();
+    }
+
+    // =========================================================================
+    // 8. TAB 3: RECIPIENT PICKUP (QR AUTH & UNLOCK)
+    // =========================================================================
+    function arriveAtDelivery() {
+      if (robotState !== 'TO_DELIVERY') return;
+      robotState = 'AWAITING_PICKUP';
+      qrAutoRotateBadge = false;
+      generateFreshQR('Robot arrived at delivery point');
+      startQRTimer();
+      logEvent('Robot', 'Arrived at Delivery Point -> State: AWAITING_PICKUP (Onboard QR Active).', 'badge-green');
+      renderAll();
+      showToast('Robot arrived! Onboard QR code is now active for recipient pickup.', 'success');
+    }
+
+    function generateFreshQR(reason) {
+      const jti = 'JTI-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      activeQR = {
+        jti,
+        url: `https://campus-navbot.local/unlock?jti=${jti}`
+      };
+      qrSecondsLeft = 50;
+      logEvent('QR Node', `Generated single-use QR token ${jti} (${reason}).`, 'badge-purple');
+      renderRobotScreen();
+    }
+
+    function startQRTimer() {
+      clearInterval(qrInterval);
+      qrInterval = setInterval(() => {
+        if (robotState !== 'AWAITING_PICKUP') {
+          clearInterval(qrInterval);
+          return;
+        }
+        qrSecondsLeft--;
+        if (qrSecondsLeft <= 0) {
+          qrAutoRotateBadge = false;
+          generateFreshQR('50s TTL expired');
+        }
+        renderRobotScreen();
+      }, 1000);
+    }
+
+    function stopQRTimer() {
+      clearInterval(qrInterval);
+      activeQR = null;
+      qrAutoRotateBadge = false;
+    }
+
+    function scanActiveQR() {
+      if (robotState !== 'AWAITING_PICKUP' || !activeQR) {
+        showPickupResult('warning', 'Robot Not Ready', 'Wait until the robot reaches AWAITING_PICKUP and displays a QR code.');
+        return;
+      }
+      verifyAndUnlock(activeQR.jti);
+    }
+
+    function testReplayAttack() {
+      if (!lastConsumedQR) {
+        showPickupResult('warning', 'No Previous QR Yet', 'Complete one valid unlock first, then click this button to verify 409 Replay Attack protection.');
+        return;
+      }
+      verifyAndUnlock(lastConsumedQR.jti);
+    }
+
+    function verifyAndUnlock(jti) {
+      const phoneUserId = document.getElementById('phone-user-select').value;
+      const phoneUserName = getStudentName(phoneUserId);
+
+      // 1. Single-use Anti-Replay check
+      if (usedJtis.has(jti)) {
+        const msg = `409 Replay Blocked: QR token ${jti} was already consumed. Please scan the fresh QR code on the robot screen.`;
+        showPickupResult('danger', '409 Replay Attack Blocked', msg);
+        logEvent('Auth', `Blocked replay of ${jti} by ${phoneUserName} (${phoneUserId}).`, 'badge-red');
+        showToast('409 Replay Blocked!', 'error');
+        return;
+      }
+
+      // 2. Find LOADED compartments assigned to this exact Verified Recipient
+      const matchingBoxes = [1, 2].filter(id =>
+        compartments[id].status === 'LOADED' && compartments[id].recipientId === phoneUserId
+      );
+
+      if (matchingBoxes.length === 0) {
+        const loadedRecipients = [1, 2]
+          .filter(id => compartments[id].status === 'LOADED')
+          .map(id => `Box ${id}: ${compartments[id].recipientId}`);
+        const expectedStr = loadedRecipients.length ? loadedRecipients.join(', ') : 'none';
+        const msg = `Access Denied: Only designated recipient (${expectedStr}) can unlock this box. Logged-in user ${phoneUserId} is not authorized.`;
+        showPickupResult('danger', 'Access Denied (Unauthorized User)', msg);
+        logEvent('Auth', `DENIED unlock attempt by ${phoneUserName} (${phoneUserId}).`, 'badge-red');
+        showToast('Access Denied: Wrong Recipient!', 'error');
+        return;
+      }
+
+      // 3. Consume single-use jti
+      usedJtis.add(jti);
+      lastConsumedQR = { ...activeQR };
+
+      // 4. Unlock matching compartment(s) — supports "1 QR for Both" automatically!
+      matchingBoxes.forEach(boxId => {
+        compartments[boxId].status = 'UNLOCKED';
+        startBoxAutoClose(boxId);
+        logEvent('Servo', `Unlocked Compartment ${boxId} for ${phoneUserName} (${phoneUserId}) — auto-closes in 8s.`, 'badge-green');
+      });
+
+      updateTranslationPanel(
+        [
+          { label: 'Scanned QR Token', value: `${jti} (Consumed)` },
+          { label: 'Verified Recipient', value: `${phoneUserName} (${phoneUserId})` },
+          { label: 'Unlocked Box(es)', value: matchingBoxes.map(b => `Compartment ${b}`).join(' & ') }
+        ],
+        {
+          cmd: 'UNLOCK',
+          compartments: matchingBoxes,
+          verified_recipient_id: phoneUserId,
+          jti_consumed: jti,
+          servo_auto_close_sec: 8
+        }
+      );
+
+      const boxListStr = matchingBoxes.map(b => `Box ${b}`).join(' & ');
+      showPickupResult('success', `Authenticated! ${boxListStr} Unlocked`, `Welcome ${phoneUserName} (${phoneUserId}). Please collect your order — lid auto-locks in 8 seconds.`);
+      showToast(`${boxListStr} unlocked for ${phoneUserName}!`, 'success');
+
+      // 5. Check if another compartment is still LOADED for a different recipient
+      const remainingLoaded = [1, 2].filter(id => compartments[id].status === 'LOADED');
+      if (remainingLoaded.length > 0) {
+        logEvent('Robot', `Box ${remainingLoaded.join(', ')} still LOADED for another recipient. Rotating QR in 300ms...`, 'badge-amber');
+        setTimeout(() => {
+          if (robotState === 'AWAITING_PICKUP') {
+            qrAutoRotateBadge = true;
+            generateFreshQR('Auto-rotated for 2nd recipient');
+            renderAll();
+          }
+        }, 300);
+      } else {
+        stopQRTimer();
+        logEvent('Robot', 'All orders unlocked! Ready to return to dock (or auto-returns when lids close).', 'badge-green');
+      }
+
+      renderAll();
+    }
+
+    function startBoxAutoClose(boxId) {
+      clearInterval(boxCloseTimers[boxId]);
+      boxCloseRemaining[boxId] = 8;
+      boxCloseTimers[boxId] = setInterval(() => {
+        boxCloseRemaining[boxId]--;
+        if (boxCloseRemaining[boxId] <= 0) {
+          clearInterval(boxCloseTimers[boxId]);
+          boxCloseTimers[boxId] = null;
+          if (compartments[boxId].status === 'UNLOCKED') {
+            compartments[boxId] = makeEmptyBox(boxId);
+            logEvent('Servo', `Compartment ${boxId} lid closed & locked automatically (8s elapsed).`, 'badge-slate');
+            // If both compartments are now EMPTY and we were in AWAITING_PICKUP, return to IDLE
+            if (robotState === 'AWAITING_PICKUP' && compartments[1].status === 'EMPTY' && compartments[2].status === 'EMPTY') {
+              finishAndReturnToDock();
+              return;
+            }
+          }
+        }
+        renderCompartments();
+      }, 1000);
+    }
+
+    function finishAndReturnToDock() {
+      clearInterval(boxCloseTimers[1]);
+      clearInterval(boxCloseTimers[2]);
+      boxCloseRemaining = { 1: 0, 2: 0 };
+      stopQRTimer();
+      compartments[1] = makeEmptyBox(1);
+      compartments[2] = makeEmptyBox(2);
+      robotState = 'IDLE';
+      logEvent('Robot', 'Mission complete! Robot returned to Dock (IDLE).', 'badge-blue');
+      renderAll();
+      showToast('Robot returned to Dock (IDLE) and ready for new orders.', 'info');
+    }
+
+    function showPickupResult(type, title, text) {
+      const el = document.getElementById('pickup-result-box');
+      el.className = `banner banner-${type}`;
+      el.style.flexDirection = 'column';
+      el.style.alignItems = 'flex-start';
+      el.innerHTML = `<div style="font-weight:800;">${title}</div><div style="font-weight:500;margin-top:2px;">${text}</div>`;
+      el.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 9. QUICK SCENARIO PRESETS
+    // =========================================================================
+    function resetDemo(silent = false) {
+      clearInterval(boxCloseTimers[1]);
+      clearInterval(boxCloseTimers[2]);
+      boxCloseRemaining = { 1: 0, 2: 0 };
+      stopQRTimer();
+      robotState = 'IDLE';
+      compartments = { 1: makeEmptyBox(1), 2: makeEmptyBox(2) };
+      usedJtis.clear();
+      lastConsumedQR = null;
+      cart = {};
+      pendingOrderDraft = null;
+      timeline = [];
+      document.getElementById('checkout-panel').classList.add('hidden');
+      document.getElementById('pickup-result-box').classList.add('hidden');
+      updateTranslationPanel(
+        [{ label: 'Status', value: 'Waiting for a paid customer order...' }],
+        { status: 'IDLE', waiting_for: 'PAID_ORDER' }
+      );
+      logEvent('System', 'Simulation initialized. Robot docked at IDLE.', 'badge-slate');
+      renderMenu();
+      renderAll();
+      switchActorTab('customer');
+      if (!silent) showToast('Demo reset to IDLE.', 'info');
+    }
+
+    function runPresetTwoPeople() {
+      resetDemo(true);
+      compartments[1] = {
+        id: 1, status: 'RESERVED', orderId: nextOrderId++,
+        items: ['1x Com Tam Suon', '1x Tra Dao Cam Sa'], totalVnd: 60000,
+        paymentMethod: 'VietQR', paymentVerified: true,
+        buyerId: '10423005', buyerName: 'Minh Triet',
+        recipientId: '10423005', recipientName: 'Minh Triet',
+        location: LOCATIONS.library
+      };
+      compartments[2] = {
+        id: 2, status: 'RESERVED', orderId: nextOrderId++,
+        items: ['1x Banh Mi Thit', '1x Ca Phe Sua Da'], totalVnd: 38000,
+        paymentMethod: 'MoMo', paymentVerified: true,
+        buyerId: '10423012', buyerName: 'Linh Nguyen',
+        recipientId: '10423012', recipientName: 'Linh Nguyen',
+        location: LOCATIONS.library
+      };
+      robotState = 'LOADING';
+      logEvent('Demo', 'Loaded Preset: 2 Paid Orders for 2 Different Students at Library Gate.', 'badge-blue');
+      updateTranslationPanel(
+        [
+          { label: 'Scenario', value: '2 Orders for 2 People (Library Gate)' },
+          { label: 'Box 1', value: 'Minh Triet (10423005) — PAID via VietQR' },
+          { label: 'Box 2', value: 'Linh Nguyen (10423012) — PAID via MoMo' }
+        ],
+        {
+          event: 'DUAL_ORDER_DISPATCH',
+          compartments: [
+            { box: 1, recipient_id: '10423005', payment_verified: true },
+            { box: 2, recipient_id: '10423012', payment_verified: true }
+          ],
+          nav2_target_pose: { frame_id: 'map', x: 12.4, y: 8.2 }
+        }
+      );
+      renderAll();
+      switchActorTab('staff');
+      showToast('Preset loaded! Use Canteen Staff tab to load both boxes.', 'success');
+    }
+
+    function runPresetGift() {
+      resetDemo(true);
+      compartments[1] = {
+        id: 1, status: 'RESERVED', orderId: nextOrderId++,
+        items: ['1x Mi Tron Indomie', '1x Tra Dao Cam Sa'], totalVnd: 55000,
+        paymentMethod: 'CampusWallet', paymentVerified: true,
+        buyerId: '10423005', buyerName: 'Minh Triet',
+        recipientId: '10423012', recipientName: 'Linh Nguyen',
+        location: LOCATIONS.block_a
+      };
+      robotState = 'LOADING';
+      logEvent('Demo', 'Loaded Preset: Minh Triet bought a gift for Linh Nguyen (10423012) at Block A Lab.', 'badge-purple');
+      updateTranslationPanel(
+        [
+          { label: 'Scenario', value: 'Gift / Proxy Delivery (Buyer != Recipient)' },
+          { label: 'Buyer (Paid)', value: 'Minh Triet (10423005) — CampusWallet' },
+          { label: 'Verified Recipient', value: 'Linh Nguyen (10423012) ONLY' }
+        ],
+        {
+          event: 'ORDER_CREATED',
+          compartment: 1,
+          buyer_id: '10423005',
+          recipient_id: '10423012',
+          payment_verified: true,
+          nav2_target_pose: { frame_id: 'map', x: 24.0, y: 5.5 }
+        }
+      );
+      renderAll();
+      switchActorTab('staff');
+      showToast('Gift Preset loaded! Only Linh Nguyen (10423012) will be able to unlock Box 1.', 'success');
+    }
+
+    // =========================================================================
+    // 10. MASTER UI RENDERERS
+    // =========================================================================
+    function renderAll() {
+      renderStepper();
+      renderRouteMap();
+      renderCompartments();
+      renderRobotScreen();
+      renderCustomerBanner();
+      renderStaffTab();
+      renderRecipientTab();
+      renderNotificationDots();
+    }
+
+    function renderStepper() {
+      let currentStep = 1;
+      const hasPaid = [1, 2].some(id => compartments[id].paymentVerified);
+      if (robotState === 'IDLE' && !hasPaid) currentStep = 1;
+      else if (robotState === 'TO_CANTEEN') currentStep = 2;
+      else if (robotState === 'LOADING') currentStep = 3;
+      else if (robotState === 'TO_DELIVERY') currentStep = 4;
+      else if (robotState === 'AWAITING_PICKUP') currentStep = 5;
+
+      for (let i = 1; i <= 5; i++) {
+        const el = document.getElementById(`step-${i}`);
+        el.classList.remove('active', 'done');
+        if (i < currentStep) el.classList.add('done');
+        else if (i === currentStep) el.classList.add('active');
+      }
+    }
+
+    function renderRouteMap() {
+      document.getElementById('robot-state-badge').textContent = `STATE: ${robotState}`;
+
+      const posMap = {
+        IDLE: 70,
+        TO_CANTEEN: 185,
+        LOADING: 300,
+        TO_DELIVERY: 415,
+        AWAITING_PICKUP: 530
+      };
+      const x = posMap[robotState] || 70;
+      document.getElementById('robot-marker').setAttribute('transform', `translate(${x}, 50)`);
+      document.getElementById('route-progress-line').setAttribute('x2', x);
+
+      const activeBox = [1, 2].map(id => compartments[id]).find(b => b.location);
+      document.getElementById('map-dest-label').textContent = activeBox ? activeBox.location.name : 'Delivery Zone';
+
+      document.getElementById('sim-btn-canteen').disabled = robotState !== 'TO_CANTEEN';
+      document.getElementById('sim-btn-delivery').disabled = robotState !== 'TO_DELIVERY';
+      const anyUnlocked = [1, 2].some(id => compartments[id].status === 'UNLOCKED');
+      document.getElementById('sim-btn-dock').disabled = !(robotState === 'AWAITING_PICKUP' && (anyUnlocked || (compartments[1].status === 'EMPTY' && compartments[2].status === 'EMPTY')));
+    }
+
+    function renderCompartments() {
+      [1, 2].forEach(id => {
+        const b = compartments[id];
+        const el = document.getElementById(`comp-card-${id}`);
+        el.className = `comp-card state-${b.status}`;
+
+        const badgeMap = {
+          EMPTY: ['EMPTY', 'badge-slate'],
+          RESERVED: ['RESERVED (PAID)', 'badge-amber'],
+          OPEN_STAFF: ['DOOR OPEN FOR STAFF', 'badge-purple'],
+          LOADED: ['LOADED & LOCKED', 'badge-blue'],
+          UNLOCKED: ['UNLOCKED FOR PICKUP', 'badge-green']
+        };
+        const [label, bClass] = badgeMap[b.status];
+
+        if (b.status === 'EMPTY') {
+          el.innerHTML = `
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <strong class="mono" style="font-size:0.8rem;">BOX ${id}</strong>
+                <span class="badge ${bClass}">${label}</span>
+              </div>
+              <p style="font-size:0.78rem;color:var(--text-muted);font-style:italic;">Available for next paid order</p>
+            </div>
+            <div style="font-size:0.74rem;color:var(--text-muted);border-top:1px solid var(--border-light);padding-top:8px;">🔒 Solenoid Locked</div>
+          `;
+        } else {
+          const isUnlocked = b.status === 'UNLOCKED';
+          const pct = isUnlocked ? Math.max(0, (boxCloseRemaining[id] / 8) * 100) : 0;
+          el.innerHTML = `
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:4px;">
+                <strong class="mono" style="font-size:0.8rem;">BOX ${id} • #${b.orderId}</strong>
+                <span class="badge ${bClass}">${label}</span>
+              </div>
+              <div style="font-size:0.77rem;font-weight:600;margin-bottom:6px;">${b.items.join(', ')}</div>
+              <div style="font-size:0.73rem;color:var(--text-secondary);margin-bottom:3px;">
+                Buyer: <strong>${b.buyerName}</strong> <span class="badge badge-green" style="font-size:0.65rem;">PAID (${b.paymentMethod})</span>
+              </div>
+              <div style="font-size:0.74rem;margin-top:4px;">
+                <span class="badge badge-blue">Verified Recipient: ${b.recipientName} (${b.recipientId})</span>
+              </div>
+              <div style="font-size:0.72rem;color:var(--text-muted);margin-top:5px;">📍 ${b.location.name}</div>
+            </div>
+            <div style="border-top:1px solid var(--border-light);padding-top:8px;margin-top:8px;font-size:0.74rem;">
+              ${isUnlocked
+                ? `<div style="color:var(--success);font-weight:700;">🔓 Open — Auto-closes in ${boxCloseRemaining[id]}s</div>
+                   <div class="progress-track"><div class="progress-fill green" style="width:${pct}%"></div></div>`
+                : b.status === 'OPEN_STAFF'
+                  ? `<span style="color:var(--purple);font-weight:700;">🔓 Open for Canteen Staff</span>`
+                  : `<span style="color:var(--text-secondary);font-weight:600;">🔒 Solenoid Locked</span>`
+              }
+            </div>
+          `;
+        }
+      });
+    }
+
+    function renderRobotScreen() {
+      const screen = document.getElementById('robot-screen');
+      const rotBadge = document.getElementById('qr-rotated-badge');
+      rotBadge.classList.toggle('hidden', !(robotState === 'AWAITING_PICKUP' && qrAutoRotateBadge));
+
+      if (robotState === 'AWAITING_PICKUP' && activeQR) {
+        const pct = Math.max(0, (qrSecondsLeft / 50) * 100);
+        screen.innerHTML = `
+          <div style="font-size:0.72rem;font-weight:700;color:#38bdf8;letter-spacing:0.04em;">SCAN TO UNLOCK COMPARTMENT</div>
+          <div class="qr-box"><canvas id="robot-qr-canvas" width="128" height="128" style="display:block;"></canvas></div>
+          <div class="mono" style="font-size:0.72rem;color:#cbd5e1;">Token: <strong style="color:#fff;">${activeQR.jti}</strong></div>
+          <div style="width:100%;max-width:190px;margin-top:6px;">
+            <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:#94a3b8;">
+              <span>Single-use JWT</span>
+              <span>Expires in ${qrSecondsLeft}s</span>
+            </div>
+            <div class="progress-track" style="background:#334155;">
+              <div class="progress-fill" style="width:${pct}%;background:#38bdf8;"></div>
+            </div>
+          </div>
+        `;
+        drawQR('robot-qr-canvas', activeQR.url);
+      } else {
+        const activeBox = [1, 2].map(id => compartments[id]).find(b => b.location);
+        const destName = activeBox ? activeBox.location.name : 'Delivery Point';
+        const messages = {
+          IDLE: ['🔋 Docked & Ready', 'Waiting for paid campus orders...'],
+          TO_CANTEEN: ['🚚 Heading to Canteen...', 'Accepting 2nd order if compartment free'],
+          LOADING: ['🍱 Staff Loading...', 'Canteen staff placing sealed orders'],
+          TO_DELIVERY: [`🧭 En Route to ${destName}`, 'Compartments locked during transit'],
+          AWAITING_PICKUP: ['✅ Pickup Complete', 'Closing lids & preparing to return']
+        };
+        const [title, sub] = messages[robotState] || messages.IDLE;
+        screen.innerHTML = `
+          <div style="font-size:2rem;margin-bottom:8px;">🖥️</div>
+          <div style="font-size:0.9rem;font-weight:700;color:#fff;">${title}</div>
+          <div style="font-size:0.74rem;color:#94a3b8;margin-top:4px;max-width:210px;">${sub}</div>
+        `;
+      }
+    }
+
+    function renderCustomerBanner() {
+      const banner = document.getElementById('customer-robot-banner');
+      const freeCount = [1, 2].filter(id => compartments[id].status === 'EMPTY').length;
+      if (['IDLE', 'TO_CANTEEN'].includes(robotState) && freeCount > 0) {
+        banner.className = 'banner banner-success';
+        banner.innerHTML = `<span>Accepting paid orders (${freeCount}/2 boxes free)</span><span class="badge badge-green mono">${robotState}</span>`;
+      } else {
+        banner.className = 'banner banner-warning';
+        banner.innerHTML = `<span>${freeCount === 0 ? 'Both compartments full' : 'Robot mid-delivery — cannot turn back'}</span><span class="badge badge-amber mono">${robotState}</span>`;
+      }
+    }
+
+    function renderStaffTab() {
+      const banner = document.getElementById('staff-status-banner');
+      const arriveWrap = document.getElementById('staff-arrive-wrap');
+      const list = document.getElementById('staff-orders-list');
+
+      arriveWrap.classList.toggle('hidden', robotState !== 'TO_CANTEEN');
+
+      if (robotState === 'IDLE') {
+        banner.className = 'banner banner-info';
+        banner.innerHTML = `<span>No active orders. Waiting for a customer to place &amp; pay.</span>`;
+      } else if (robotState === 'TO_CANTEEN') {
+        banner.className = 'banner banner-warning';
+        banner.innerHTML = `<span>Robot is on the way to the Canteen counter (TO_CANTEEN).</span>`;
+      } else if (robotState === 'LOADING') {
+        banner.className = 'banner banner-success';
+        banner.innerHTML = `<span>Robot docked at Canteen! Open each box, place food inside, and lock.</span>`;
+      } else {
+        banner.className = 'banner banner-info';
+        banner.innerHTML = `<span>All orders loaded! Robot is currently in <strong>${robotState}</strong>.</span>`;
+      }
+
+      const activeBoxes = [1, 2].map(id => compartments[id]).filter(b => b.status !== 'EMPTY');
+      if (activeBoxes.length === 0) {
+        list.innerHTML = `<p style="font-size:0.8rem;color:var(--text-muted);text-align:center;padding:18px 0;">No paid orders assigned yet.</p>`;
+        return;
+      }
+
+      list.innerHTML = activeBoxes.map(b => {
+        const canOpen = robotState === 'LOADING' && b.status === 'RESERVED';
+        const canLock = robotState === 'LOADING' && ['RESERVED', 'OPEN_STAFF'].includes(b.status);
+        return `
+          <div class="section-box" style="margin:0;background:#fff;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong class="mono" style="font-size:0.82rem;">Compartment ${b.id} • Order #${b.orderId}</strong>
+              <span class="badge badge-green">PAID via ${b.paymentMethod}</span>
+            </div>
+            <div style="font-size:0.8rem;font-weight:700;margin-bottom:4px;">${b.items.join(', ')}</div>
+            <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:8px;">
+              Buyer: ${b.buyerName} &rarr; <strong>Recipient: ${b.recipientName} (${b.recipientId})</strong><br/>
+              Drop-off: 📍 ${b.location.name}
+            </div>
+            ${b.status === 'LOADED'
+              ? `<div class="badge badge-blue">✓ Loaded &amp; Locked — Ready for Delivery</div>`
+              : b.status === 'UNLOCKED'
+                ? `<div class="badge badge-green">✓ Delivered &amp; Unlocked</div>`
+                : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                     <button class="btn btn-sm" onclick="staffOpenBox(${b.id})" ${canOpen ? '' : 'disabled'}>1. Open Box for Loading</button>
+                     <button class="btn btn-sm btn-primary" onclick="staffLoadAndLock(${b.id})" ${canLock ? '' : 'disabled'}>2. Place Food &amp; Lock Box</button>
+                   </div>`
+            }
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRecipientTab() {
+      const banner = document.getElementById('recipient-status-banner');
+      const scanBtn = document.getElementById('btn-scan-qr');
+      if (robotState === 'AWAITING_PICKUP' && activeQR) {
+        banner.className = 'banner banner-success';
+        banner.innerHTML = `<span>Robot has arrived! Scan the active QR code on its screen.</span><span class="badge badge-green mono">${activeQR.jti}</span>`;
+        scanBtn.disabled = false;
+      } else if (robotState === 'TO_DELIVERY') {
+        banner.className = 'banner banner-warning';
+        banner.innerHTML = `<span>Robot is en route to your delivery point. Click "Simulate Arrive at Delivery Point".</span>`;
+        scanBtn.disabled = true;
+      } else {
+        banner.className = 'banner banner-info';
+        banner.innerHTML = `<span>Robot is currently in <strong>${robotState}</strong> (not at delivery point yet).</span>`;
+        scanBtn.disabled = true;
+      }
+    }
+
+    function renderNotificationDots() {
+      document.getElementById('dot-customer').classList.toggle('show', robotState === 'IDLE');
+      document.getElementById('dot-staff').classList.toggle('show', ['TO_CANTEEN', 'LOADING'].includes(robotState));
+      document.getElementById('dot-recipient').classList.toggle('show', robotState === 'AWAITING_PICKUP' && !!activeQR);
+    }
+
+    // =========================================================================
+    // 11. BOOTSTRAP
+    // =========================================================================
+    window.onload = function () {
+      resetDemo(true);
+    };
+  </script>
+</body>
+</html>
